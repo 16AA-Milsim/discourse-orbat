@@ -1,9 +1,16 @@
 import Component from "@glimmer/component";
-import { action } from "@ember/object";
 import { tracked } from "@glimmer/tracking";
+import { concat } from "@ember/helper";
+import { action } from "@ember/object";
+import didInsert from "@ember/render-modifiers/modifiers/did-insert";
+import didUpdate from "@ember/render-modifiers/modifiers/did-update";
+import willDestroy from "@ember/render-modifiers/modifiers/will-destroy";
 import { scheduleOnce } from "@ember/runloop";
-import { htmlSafe } from "@ember/template";
+import { trustHTML } from "@ember/template";
 import { getURLWithCDN } from "discourse/lib/get-url";
+import DConditionalLoadingSpinner from "discourse/ui-kit/d-conditional-loading-spinner";
+import { i18n } from "discourse-i18n";
+import OrbatBranch from "./orbat-branch";
 
 const GAP_TOKEN_MAP = {
   xs: "12px",
@@ -86,7 +93,7 @@ export default class OrbatTree extends Component {
       styles.push(`--orbat-root-columns:${this.display.rootColumns};`);
     }
 
-    return styles.length ? htmlSafe(styles.join("")) : null;
+    return styles.length ? trustHTML(styles.join("")) : null;
   }
 
   get rootLayoutClass() {
@@ -121,7 +128,7 @@ export default class OrbatTree extends Component {
       return null;
     }
 
-    return htmlSafe(`width: ${this.scrollbarContentWidth}px;`);
+    return trustHTML(`width: ${this.scrollbarContentWidth}px;`);
   }
 
   get uniqueMemberCount() {
@@ -461,7 +468,7 @@ export default class OrbatTree extends Component {
       styles.push(`--orbat-node-gap:${gapValue};`);
     }
 
-    return styles.length ? htmlSafe(styles.join("")) : null;
+    return styles.length ? trustHTML(styles.join("")) : null;
   }
 
   _resolveGap(rawGap) {
@@ -760,7 +767,7 @@ export default class OrbatTree extends Component {
       return null;
     }
 
-    return htmlSafe(`${variableName}: url("${source}");`);
+    return trustHTML(`${variableName}: url("${source}");`);
   }
 
   #isSvgAsset(value) {
@@ -902,4 +909,172 @@ export default class OrbatTree extends Component {
 
     this._scrollbarElement.scrollLeft = this._canvasElement.scrollLeft;
   }
+
+  <template>
+    <div class="orbat-page">
+      <div
+        class="orbat-page__canvas"
+        {{didInsert this.registerCanvas}}
+        {{didUpdate this.refreshScrollbar this.tree.generatedAt this.isReady}}
+        {{willDestroy this.unregisterCanvas}}
+        {{on "scroll" this.handleCanvasScroll}}
+      >
+        <div class="orbat-page__canvas-inner">
+          {{#if this.hasErrors}}
+            <section class="orbat-alert">
+              <h2 class="orbat-alert__title">
+                {{i18n "orbat.page.errors_title"}}
+              </h2>
+              <ul class="orbat-alert__list">
+                {{#each this.errors as |error|}}
+                  <li>{{error}}</li>
+                {{/each}}
+              </ul>
+            </section>
+          {{/if}}
+
+          <div
+            class={{concat "orbat-tree__container" (unless this.isReady " orbat-tree__container--loading")}}
+            {{didInsert this.registerRoot}}
+            {{didUpdate this.resetReady this.tree.generatedAt}}
+          >
+            {{#unless this.isReady}}
+              <div class="orbat-tree__loader">
+                <DConditionalLoadingSpinner @condition={{true}} @size="large" />
+              </div>
+            {{/unless}}
+
+            <nav
+              class="orbat-tree"
+              style={{unless this.isReady "display:none;"}}
+            >
+            <div class="orbat-tree__masthead orbat-page__masthead">
+              {{#if (and this.mastheadLogoIsSvg this.mastheadLogoShouldTint)}}
+                <span
+                  class="orbat-page__masthead-logo-wrap"
+                  style={{this.mastheadMaskStyle}}
+                >
+                  <img
+                    class="orbat-page__masthead-logo orbat-page__masthead-logo--source"
+                    src={{this.mastheadLogo}}
+                    alt="16 Air Assault Brigade insignia"
+                    width="50"
+                    height="60"
+                  />
+                  <span class="orbat-page__masthead-logo--tint" aria-hidden="true"></span>
+                </span>
+              {{else}}
+                <img
+                  class="orbat-page__masthead-logo"
+                  src={{this.mastheadLogo}}
+                  alt="16 Air Assault Brigade insignia"
+                  width="50"
+                  height="60"
+                />
+              {{/if}}
+              <div class="orbat-page__masthead-text">
+                {{#if this.tree.title}}
+                  <h1 class="orbat-page__title">
+                    {{this.tree.title}}
+                  </h1>
+                {{/if}}
+                {{#if this.tree.subtitle}}
+                  <p class="orbat-page__subtitle">
+                    {{this.tree.subtitle}}
+                  </p>
+                {{/if}}
+              </div>
+            </div>
+
+            {{#if this.hasNodes}}
+              {{#if this.sections.length}}
+                <div class="orbat-tree__sections">
+                  {{#each this.sections key="id" as |sectionGroup|}}
+                    <section
+                      class="orbat-tree__section"
+                      data-orbat-section-id={{sectionGroup.id}}
+                    >
+                      {{#if sectionGroup.hasHeading}}
+                        <header class="orbat-tree__section-header">
+                          {{#if sectionGroup.title}}
+                            <h2 class="orbat-tree__section-title">
+                              {{sectionGroup.title}}
+                            </h2>
+                          {{/if}}
+                          {{#if sectionGroup.subtitle}}
+                            <p class="orbat-tree__section-subtitle">
+                              {{sectionGroup.subtitle}}
+                            </p>
+                          {{/if}}
+                          {{#if sectionGroup.description}}
+                            <p class="orbat-tree__section-description">
+                              {{sectionGroup.description}}
+                            </p>
+                          {{/if}}
+                        </header>
+                      {{/if}}
+
+                      {{#if sectionGroup.nodes.length}}
+                        <ul
+                          class={{concat "orbat-tree__list " sectionGroup.layoutClass}}
+                          style={{sectionGroup.listStyle}}
+                        >
+                          {{#each sectionGroup.nodes key="id" as |node|}}
+                            <OrbatBranch
+                              @node={{node}}
+                              @display={{this.display}}
+                              @notifyReady={{this.handleBranchReady}}
+                            />
+                          {{/each}}
+                        </ul>
+                      {{else if sectionGroup.showEmpty}}
+                        <div class="orbat-empty orbat-tree__section-empty">
+                          {{sectionGroup.emptyLabel}}
+                        </div>
+                      {{/if}}
+                    </section>
+                  {{/each}}
+                </div>
+              {{else}}
+                <ul class={{concat "orbat-tree__list " this.rootLayoutClass}} style={{this.rootStyle}}>
+                  {{#each this.rootNodes key="id" as |node|}}
+                    <OrbatBranch
+                      @node={{node}}
+                      @display={{this.display}}
+                      @notifyReady={{this.handleBranchReady}}
+                    />
+                  {{/each}}
+                </ul>
+              {{/if}}
+            {{else}}
+              <div class="orbat-empty">
+                {{i18n "orbat.page.no_data"}}
+              </div>
+            {{/if}}
+            </nav>
+            {{#if this.showMemberCount}}
+              <div class="orbat-page__member-count">
+                <span class="orbat-page__member-count-text">
+                  {{i18n "orbat.page.member_count" count=this.uniqueMemberCount}}
+                </span>
+              </div>
+            {{/if}}
+          </div>
+        </div>
+      </div>
+      {{#if this.showStickyScrollbar}}
+        <div
+          class="orbat-page__sticky-scrollbar"
+          {{didInsert this.registerScrollbar}}
+          {{willDestroy this.unregisterScrollbar}}
+          {{on "scroll" this.handleScrollbarScroll}}
+        >
+          <div
+            class="orbat-page__sticky-scrollbar-content"
+            style={{this.scrollbarContentStyle}}
+          ></div>
+        </div>
+      {{/if}}
+    </div>
+  </template>
 }

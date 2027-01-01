@@ -1,8 +1,11 @@
 import Component from "@glimmer/component";
-import { action } from "@ember/object";
 import { tracked } from "@glimmer/tracking";
+import { action, get } from "@ember/object";
+import didUpdate from "@ember/render-modifiers/modifiers/did-update";
 import { ajax } from "discourse/lib/ajax";
 import { popupAjaxError } from "discourse/lib/ajax-error";
+import DButton from "discourse/ui-kit/d-button";
+import { i18n } from "discourse-i18n";
 
 export default class OrbatJoinDate extends Component {
   @tracked joinDate = "";
@@ -18,7 +21,7 @@ export default class OrbatJoinDate extends Component {
   }
 
   get currentDate() {
-    return this.user?.orbat_join_date || "";
+    return (this.user && get(this.user, "orbat_join_date")) || "";
   }
 
   get hasManualDate() {
@@ -73,4 +76,38 @@ export default class OrbatJoinDate extends Component {
     this.joinDate = "";
     this.saveJoinDate();
   }
+
+  <template>
+    <div class="display-row orbat-join-date" {{didUpdate this.syncJoinDate @user.orbat_join_date}}>
+      <div class="field">{{i18n "orbat_admin.user_join_date.label"}}</div>
+      <div class="value">
+        <input
+          type="date"
+          value={{this.joinDate}}
+          disabled={{this.isSaving}}
+          {{on "input" this.updateJoinDate}}
+        />
+      </div>
+      <div class="controls">
+        <div class="orbat-join-date__controls">
+          <DButton
+            @label="orbat_admin.user_join_date.save"
+            @action={{this.saveJoinDate}}
+            @disabled={{this.saveDisabled}}
+            class="btn-default btn-small"
+          />
+          {{#if this.hasManualDate}}
+            <DButton
+              @label="orbat_admin.user_join_date.remove"
+              @action={{this.removeJoinDate}}
+              class="btn-danger btn-small"
+            />
+          {{/if}}
+        </div>
+        <div class="orbat-join-date__help">
+          {{i18n "orbat_admin.user_join_date.help"}}
+        </div>
+      </div>
+    </div>
+  </template>
 }

@@ -1,2 +1,5 @@
-{{! template-lint-disable require-strict-mode}}
-<OrbatJoinDate @user={{@outletArgs.user}} />
+import OrbatJoinDate from "../../components/orbat-join-date";
+
+export default <template>
+  <OrbatJoinDate @user={{@outletArgs.user}} />
+</template>

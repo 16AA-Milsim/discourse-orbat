@@ -1,8 +1,12 @@
 import Component from "@glimmer/component";
-import { action } from "@ember/object";
-import { scheduleOnce } from "@ember/runloop";
 import { registerDestructor } from "@ember/destroyable";
-import { htmlSafe } from "@ember/template";
+import { concat } from "@ember/helper";
+import { action } from "@ember/object";
+import didInsert from "@ember/render-modifiers/modifiers/did-insert";
+import didUpdate from "@ember/render-modifiers/modifiers/did-update";
+import { scheduleOnce } from "@ember/runloop";
+import { trustHTML } from "@ember/template";
+import OrbatNode from "./orbat-node";
 
 export default class OrbatBranch extends Component {
   constructor() {
@@ -55,7 +59,7 @@ export default class OrbatBranch extends Component {
       return null;
     }
 
-    return htmlSafe(`${declarations.join("; ")};`);
+    return trustHTML(`${declarations.join("; ")};`);
   }
 
   @action
@@ -239,4 +243,33 @@ export default class OrbatBranch extends Component {
     }
     this.element = null;
   }
+
+  <template>
+    <li
+      class={{concat
+        "orbat-branch__item"
+        (if this.hasChildren " orbat-branch__item--has-children" "")
+        (if this.hasSingleChild " orbat-branch__item--single-child" "")
+      }}
+      style={{this.branchStyle}}
+      {{didInsert this.setupElement}}
+      {{didUpdate this.updateElement this.children.length}}
+    >
+      <div class="orbat-branch__node">
+        <OrbatNode @node={{this.node}} @display={{this.display}} />
+      </div>
+
+      {{#if this.hasChildren}}
+        <ul class={{concat "orbat-branch__children " (if this.hasMultipleChildren "orbat-branch__children--multi" "")}}>
+          {{#each this.children key="id" as |child|}}
+            <OrbatBranch
+              @node={{child}}
+              @display={{this.display}}
+              @notifyReady={{@notifyReady}}
+            />
+          {{/each}}
+        </ul>
+      {{/if}}
+    </li>
+  </template>
 }
