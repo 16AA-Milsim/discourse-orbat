@@ -1,12 +1,17 @@
 import Component from "@glimmer/component";
 import { tracked } from "@glimmer/tracking";
 import { registerDestructor } from "@ember/destroyable";
+import { concat } from "@ember/helper";
 import { action } from "@ember/object";
+import didInsert from "@ember/render-modifiers/modifiers/did-insert";
+import didUpdate from "@ember/render-modifiers/modifiers/did-update";
+import willDestroy from "@ember/render-modifiers/modifiers/will-destroy";
 import { service } from "@ember/service";
-import { htmlSafe } from "@ember/template";
+import { trustHTML } from "@ember/template";
 import getURL, { getURLWithCDN } from "discourse/lib/get-url";
 import DiscourseURL from "discourse/lib/url";
 import { formatUsername } from "discourse/lib/utilities";
+import DUserAvatar from "discourse/ui-kit/d-user-avatar";
 import { i18n } from "discourse-i18n";
 
 const ADDITIONAL_QUALIFICATIONS_ORDER = Object.freeze([
@@ -314,7 +319,7 @@ export default class OrbatNode extends Component {
       return null;
     }
 
-    return htmlSafe(
+    return trustHTML(
       [
         `width: ${this.badgeWidth}px`,
         `--orbat-node-badge-width: ${this.badgeWidth}px`,
@@ -341,7 +346,7 @@ export default class OrbatNode extends Component {
       return null;
     }
 
-    return htmlSafe(`font-size: ${this.labelFontSize}px;`);
+    return trustHTML(`font-size: ${this.labelFontSize}px;`);
   }
 
   get labelTextStyle() {
@@ -363,7 +368,7 @@ export default class OrbatNode extends Component {
       return null;
     }
 
-    return htmlSafe(`${declarations.join("; ")};`);
+    return trustHTML(`${declarations.join("; ")};`);
   }
 
   get userColumns() {
@@ -651,10 +656,10 @@ export default class OrbatNode extends Component {
     const key = this.#uniformPreviewKeyForUser(user);
     const layout = this.#uniformPreviewLayoutForKey(key);
     if (!layout) {
-      return htmlSafe("visibility: hidden; opacity: 0;");
+      return trustHTML("visibility: hidden; opacity: 0;");
     }
 
-    return htmlSafe(
+    return trustHTML(
       `--orbat-uniform-preview-left: ${Math.round(layout.left || 0)}px; --orbat-uniform-preview-top: ${Math.round(layout.top || 0)}px; --orbat-uniform-preview-arrow-left: ${Math.round(layout.arrowLeft || 0)}px; visibility: visible; opacity: 1;`
     );
   }
@@ -1069,7 +1074,7 @@ export default class OrbatNode extends Component {
       return null;
     }
 
-    return htmlSafe(`${variableName}: url("${source}");`);
+    return trustHTML(`${variableName}: url("${source}");`);
   }
 
   #isSvgAsset(value) {
@@ -2356,4 +2361,197 @@ export default class OrbatNode extends Component {
       window.setTimeout(finish, 5000);
     });
   }
+
+  <template>
+    <div
+      class={{this.wrapperClass}}
+      data-orbat-code={{@node.code}}
+      data-orbat-level={{@node.level}}
+    >
+      {{#if this.shouldShowHeader}}
+        <header
+          class={{concat "orbat-node__header" (if this.hasIcon " orbat-node__header--with-icon" "")}}
+        >
+          {{#if this.hasBadge}}
+            {{#if this.shouldTintBadge}}
+              <span
+                class="orbat-node__badge-wrap"
+                style={{this.badgeMaskStyle}}
+                aria-hidden="true"
+              >
+                <img
+                  class={{this.badgeSourceClass}}
+                  src={{this.badge}}
+                  style={{this.badgeStyle}}
+                  alt=""
+                  aria-hidden="true"
+                />
+                <span
+                  class="orbat-node__badge--tint"
+                  aria-hidden="true"
+                ></span>
+              </span>
+            {{else}}
+              <img
+                class={{this.badgeClass}}
+                src={{this.badge}}
+                style={{this.badgeStyle}}
+                alt=""
+                aria-hidden="true"
+              />
+            {{/if}}
+          {{/if}}
+          <div class="orbat-node__title">
+            {{#if this.hasIcon}}
+              {{#if this.shouldTintIcon}}
+                <span class="orbat-node__icon-wrap" style={{this.iconMaskStyle}}>
+                  <img
+                    class={{this.iconSourceClass}}
+                    src={{this.icon}}
+                    alt={{@node.label}}
+                  />
+                  <span class="orbat-node__icon--tint" aria-hidden="true"></span>
+                </span>
+              {{else}}
+                <img
+                  class={{this.iconClass}}
+                  src={{this.icon}}
+                  alt={{@node.label}}
+                />
+              {{/if}}
+            {{/if}}
+            <h3
+              class="orbat-node__label"
+              style={{this.labelContainerStyle}}
+            >
+              <span
+                class="orbat-node__label-text"
+                style={{this.labelTextStyle}}
+                {{didInsert this.registerLabelText}}
+                {{didUpdate this.refreshLabelText @node.label this.hasIcon this.labelFontSize}}
+                {{willDestroy this.unregisterLabelText}}
+              >
+                {{@node.label}}
+              </span>
+            </h3>
+          </div>
+        </header>
+      {{/if}}
+
+      {{#unless this.isNodeHidden}}
+        <div class="orbat-node__card">
+          {{#if @node.description}}
+            <p class="orbat-node__description">
+              {{@node.description}}
+            </p>
+          {{/if}}
+
+          {{#if this.hasUsers}}
+            <div
+              class="orbat-node__users"
+              {{didInsert this.registerUsersContainer}}
+              {{didUpdate this.refreshUsersContainer this.users.length this.uniformHoverPreviewEnabled}}
+              {{willDestroy this.unregisterUsersContainer}}
+            >
+              {{#each this.userColumns as |column|}}
+                <ul class="orbat-node__users-column">
+                  {{#each column as |user|}}
+                    <li
+                      class={{concat "orbat-node__user" (if (this.isUniformPreviewActive user) " orbat-node__user--uniform-preview-active" "")}}
+                      data-uniform-preview-key={{this.uniformPreviewKey user}}
+                      {{on "mouseenter" (fn this.handleUserHoverEnter user)}}
+                      {{on "mouseleave" (fn this.handleUserHoverLeave user)}}
+                      {{on "focusin" (fn this.handleUserHoverEnter user)}}
+                      {{on "focusout" (fn this.handleUserHoverLeave user)}}
+                      {{on "pointerdown" (fn this.handleUserPointerDown user)}}
+                      {{on "mousedown" (fn this.handleUserMouseDown user)}}
+                    >
+                      {{#if this.showAvatars}}
+                        <DUserAvatar
+                          @user={{user}}
+                          @size="small"
+                          class="orbat-node__avatar"
+                        />
+                      {{/if}}
+                      <a
+                        href={{or user.summaryPath user.profilePath user.path}}
+                        class="orbat-node__user-link"
+                        {{on "click" (fn this.openSummary user)}}
+                      >
+                        {{this.formatDisplayName user}}
+                      </a>
+
+                      {{#if (this.isUniformPreviewVisible user)}}
+                        <span
+                          class={{this.uniformPreviewClass user}}
+                          style={{this.uniformPreviewStyle user}}
+                          role="tooltip"
+                          {{didInsert this.registerUniformPreviewElement user}}
+                          {{didUpdate this.updateUniformPreviewElement user (this.isUniformPreviewLoaded user) (this.uniformPreviewHasAdditionalQualifications user)}}
+                          {{willDestroy this.unregisterUniformPreviewElement user}}
+                        >
+                          {{#if (this.isUniformPreviewLoaded user)}}
+                            <img
+                              class="orbat-node__uniform-preview-image"
+                              src={{this.uniformPreviewUrl user}}
+                              alt={{this.uniformPreviewAlt user}}
+                              loading="lazy"
+                              decoding="async"
+                            />
+                            <span class="orbat-node__uniform-preview-title">
+                              {{this.uniformPreviewDisplayName user}}
+                            </span>
+
+                            {{#if (this.uniformPreviewHasAdditionalQualifications user)}}
+                              <span class="orbat-node__uniform-preview-quals-title">
+                                {{this.uniformPreviewQualificationsTitle user}}
+                              </span>
+                              <span class="orbat-node__uniform-preview-quals">
+                                {{#each (this.uniformPreviewAdditionalQualificationRows user) as |row|}}
+                                  <span class="orbat-node__uniform-preview-quals-row">
+                                    {{#each row as |qualification|}}
+                                      <span class="orbat-node__uniform-preview-qual">
+                                        {{#if qualification.imageUrl}}
+                                          <img
+                                            class="orbat-node__uniform-preview-qual-image"
+                                            src={{qualification.imageUrl}}
+                                            alt={{qualification.name}}
+                                            loading="lazy"
+                                            decoding="async"
+                                          />
+                                        {{/if}}
+                                        <span class="orbat-node__uniform-preview-qual-name">
+                                          {{qualification.name}}
+                                        </span>
+                                      </span>
+                                    {{/each}}
+                                  </span>
+                                {{/each}}
+                              </span>
+                            {{/if}}
+                          {{else}}
+                            <span class="orbat-node__uniform-preview-loading">
+                              <span class="orbat-node__uniform-preview-spinner" aria-hidden="true"></span>
+                              <span class="orbat-node__uniform-preview-loading-text">
+                                {{i18n "orbat.node.uniform_preview_loading"}}
+                              </span>
+                            </span>
+                          {{/if}}
+                        </span>
+                      {{/if}}
+                    </li>
+                  {{/each}}
+                </ul>
+              {{/each}}
+            </div>
+          {{else if this.showPlaceholder}}
+            <div class="orbat-node__placeholder">
+              {{this.placeholderText}}
+            </div>
+          {{/if}}
+        </div>
+      {{/unless}}
+
+    </div>
+  </template>
 }
